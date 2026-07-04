@@ -1,0 +1,18 @@
+andrej-karpathy style knowledge base
+
+parse markdown
+
+read folder read file
+read line
+check header
+if current heading is not empty
+	add previous heading and content into list[]
+	then new heading line and clear content
+else
+	add content
+
+if heading not empty after loop of lines
+add previous heading and content into list[]
+	then new heading line and clear content
+
+

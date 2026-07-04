@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KB Q&amp;A Bot</title>
+<style>
+  :root {
+    --bg:#0f172a; --panel:#1e293b; --muted:#94a3b8; --accent:#38bdf8;
+    --text:#e2e8f0; --border:#334155;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background:var(--bg); color:var(--text); }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: .9rem; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px; }
+  .modes { display:flex; gap:6px; background:var(--panel); border:1px solid var(--border);
+           border-radius:10px; padding:4px; }
+  .modes label { padding:6px 12px; border-radius:8px; cursor:pointer; font-size:.85rem;
+                 color:var(--muted); }
+  .modes input { display:none; }
+  .modes label:has(input:checked) { background:var(--accent); color:#06283d; font-weight:600; }
+  button { background:var(--panel); color:var(--text); border:1px solid var(--border);
+           border-radius:8px; padding:8px 14px; cursor:pointer; font-size:.85rem; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background:var(--accent); color:#06283d; border-color:var(--accent); font-weight:600; }
+  .row { display:flex; gap:8px; }
+  textarea { flex:1; resize:vertical; min-height:54px; background:var(--panel); color:var(--text);
+             border:1px solid var(--border); border-radius:10px; padding:10px 12px; font-size:.95rem;
+             font-family:inherit; }
+  .answer { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px;
+            margin-top:16px; min-height:40px; white-space:pre-wrap; line-height:1.55; }
+  .sources { margin-top:16px; }
+  .sources h3 { font-size:.78rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted);
+                margin:0 0 8px; }
+  .chip { display:inline-block; background:#0b2536; border:1px solid var(--accent); color:var(--accent);
+          border-radius:999px; padding:4px 10px; margin:0 6px 6px 0; font-size:.78rem; }
+  .status { font-size:.8rem; color:var(--muted); margin-top:8px; min-height:1em; }
+  .badge { font-size:.68rem; padding:2px 8px; border-radius:999px; margin-left:8px; }
+  .badge.grounded { background:#064e3b; color:#6ee7b7; }
+  .badge.ungrounded { background:#4c1d24; color:#fca5a5; }
+  code { background:#0b2536; padding:1px 5px; border-radius:5px; }
+  .hint { color:var(--muted); font-size:.75rem; margin-top:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Knowledge Base Q&amp;A Bot</h1>
+  <p class="sub">Dual retrieval modes over your Markdown KB. Answers are grounded and cite
+     <code>filename#heading</code>.</p>
+
+  <div class="controls">
+    <div class="modes" id="modes">
+      <label><input type="radio" name="mode" value="markdown_kb" checked> Markdown KB (BM25)</label>
+      <label><input type="radio" name="mode" value="vector_rag"> Vector RAG (FAISS)</label>
+    </div>
+    <button id="indexBtn" type="button">Rebuild index</button>
+    <button id="importBtn" type="button">Import raw/</button>
+  </div>
+
+  <div class="row">
+    <textarea id="query" placeholder="Ask a question, e.g. How long do refunds take?"></textarea>
+    <button id="askBtn" class="primary" type="button">Send</button>
+  </div>
+  <div class="hint">Tip: Ctrl/Cmd + Enter to send.</div>
+  <div class="status" id="status"></div>
+
+  <div class="sources" id="sourcesWrap" style="display:none">
+    <h3 id="sourcesTitle">Sources</h3>
+    <div id="sources"></div>
+  </div>
+
+  <div class="answer" id="answer">Ask a question to get started.</div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const statusEl = $('status'), answerEl = $('answer'), sourcesEl = $('sources'),
+      sourcesWrap = $('sourcesWrap'), sourcesTitle = $('sourcesTitle');
+
+const currentMode = () => document.querySelector('input[name="mode"]:checked').value;
+
+async function ask() {
+  const query = $('query').value.trim();
+  if (!query) return;
+  answerEl.textContent = '';
+  sourcesEl.innerHTML = '';
+  sourcesWrap.style.display = 'none';
+  statusEl.textContent = 'Retrieving…';
+
+  let res;
+  try {
+    res = await fetch('/chat/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, mode: currentMode() }),
+    });
+  } catch (e) { statusEl.textContent = 'Request failed: ' + e; return; }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let sep;
+    while ((sep = buffer.indexOf('\n\n')) !== -1) {
+      handleFrame(buffer.slice(0, sep));
+      buffer = buffer.slice(sep + 2);
+    }
+  }
+  statusEl.textContent = '';
+}
+
+function handleFrame(frame) {
+  let event = 'message', data = '';
+  for (const line of frame.split('\n')) {
+    if (line.startsWith('event:')) event = line.slice(6).trim();
+    else if (line.startsWith('data:')) data += line.slice(5).trim();
+  }
+  if (!data) return;
+  let payload;
+  try { payload = JSON.parse(data); } catch { return; }
+
+  if (event === 'sources') {
+    renderSources(payload);
+    statusEl.textContent = 'Generating…';
+  } else if (event === 'token') {
+    answerEl.textContent += payload.text || '';
+  } else if (event === 'done') {
+    statusEl.textContent = '';
+  }
+}
+
+function renderSources(payload) {
+  const badge = payload.grounded
+    ? '<span class="badge grounded">grounded</span>'
+    : '<span class="badge ungrounded">no strong match</span>';
+  sourcesTitle.innerHTML =
+    'Sources · <span style="color:var(--muted)">' + payload.mode + '</span>' + badge;
+  if (!payload.sources || payload.sources.length === 0) {
+    sourcesEl.innerHTML =
+      '<span style="color:var(--muted);font-size:.8rem">No sections passed the score threshold.</span>';
+  } else {
+    sourcesEl.innerHTML = payload.sources
+      .map(s => '<span class="chip" title="score ' + s.score + '">' + s.citation + '</span>')
+      .join('');
+  }
+  sourcesWrap.style.display = 'block';
+}
+
+async function postAction(url, label) {
+  statusEl.textContent = label + '…';
+  try {
+    const res = await fetch(url, { method: 'POST' });
+    const data = await res.json();
+    statusEl.textContent = label + ' done: ' + JSON.stringify(data);
+  } catch (e) { statusEl.textContent = label + ' failed: ' + e; }
+}
+
+$('askBtn').onclick = ask;
+$('query').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) ask();
+});
+$('indexBtn').onclick = () => postAction('/index', 'Rebuild index');
+$('importBtn').onclick = () => postAction('/import', 'Import raw/');
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+HTTP POST /index
+  └─▶ routes.py:17  index_docs()                      ← FastAPI matches the route
+        └─▶ indexer.py:102  build_index()
+              ├─ 108  glob docs/*.md  (3 files)
+              ├─ 109  load_markdown_sections(file)     ← parse each file...
+              │        └─ indexer.py:51  split on headings → Document(s)
+              │           each Document = page_content + metadata{source, heading, ...}
+              ├─ 119  splitter.split_documents(...)    ← sections → ≤500-char chunks
+              ├─ 120  FAISS.from_documents(chunks, get_embeddings())
+              │        ├─ get_embeddings() → indexer.py:39  GoogleGenerativeAIEmbeddings
+              │        └─ ☁️  CALLS GOOGLE EMBEDDING API (embeds every chunk) ← the slow/network step
+              │           → sets the module global  indexer.vectorstore
+              └─ 122  save_vector_index()              ← indexer.py:126
+                       ├─ 135  save_local()  → writes .kb/faiss_index/index.faiss + index.pkl
+                       └─ 144  writes metadata.json (embedding_model + counts)
+        ◀── returns (files_indexed, sections_indexed)
+  └─▶ routes.py:22  IndexResponse(...)                 ← validated by schemas.py:4
+◀── JSON: {"files_indexed": 3, "sections_indexed": N}

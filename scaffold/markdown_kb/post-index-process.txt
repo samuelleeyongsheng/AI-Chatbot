@@ -1,0 +1,26 @@
+POST /index
+
+curl -X POST /index
+       │
+       ▼
+build_index()                          ← indexer.py
+  │
+  ├── glob docs/*.md                   ← finds account_help.md, refund_policy.md, shipping_faq.md
+  │
+  ├── parse_markdown(file) × 3
+  │     ├── reads file line by line
+  │     ├── detects # headings with HEADING_RE
+  │     ├── builds heading_path breadcrumb stack
+  │     └── creates Section(id, file, heading, heading_path, content, tokens)
+  │
+  ├── rebuild_stats()
+  │     ├── doc_freq   — how many sections contain each token
+  │     ├── avg_doc_len — average tokens per section
+  │     └── files_indexed — count of unique .md files
+  │
+  ├── write_index_json()               ← saves .kb/index.json to disk
+  │
+  └── returns (files_indexed, sections_indexed)
+       │
+       ▼
+{"files_indexed": 3, "sections_indexed": 9}

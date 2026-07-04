@@ -1,0 +1,3 @@
+Ingest: parse markdown file -> chunking -> embedding -> vector_db
+
+retrieval: FAISS act as vector find k most large collection

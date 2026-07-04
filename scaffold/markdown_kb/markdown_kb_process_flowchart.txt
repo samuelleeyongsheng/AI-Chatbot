@@ -1,0 +1,10 @@
+Karpathy style Markdown KB
+
+Parse Markdown Files -> heading sections -> section index file -> Retrieval: BM25 keyword search (words must be exact match) -> raw Markdown context -> LLM answer
+
+for LLM service our code will also provide System Prompt to guide LLM also avoid hallucination
+
+when user ask, query will be tokenize and BM25 will score
+return with answer and sources
+
+suitable for small to medium size projects or personal project

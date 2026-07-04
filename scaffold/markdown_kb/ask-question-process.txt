@@ -1,0 +1,36 @@
+POST /chat
+
+curl -X POST /chat  {"query": "How long do refunds take?"}
+       │
+       ▼
+query()                                ← retrieval.py
+  │
+  ├── check indexer.sections           ← if empty → "not indexed yet"
+  │
+  ├── indexer.search("How long do refunds take?", k=3)
+  │     │
+  │     ├── tokenize(query)            → ["long", "refunds", "take"]
+  │     │                                (stop words "how", "do" removed)
+  │     │
+  │     ├── bm25_score(tokens, section) × every section
+  │     │     ├── tf  — how often the token appears in this section
+  │     │     ├── idf — rare tokens score higher (doc_freq)
+  │     │     ├── length normalize — shorter sections score higher
+  │     │     └── +1.5× boost if token is in the heading
+  │     │
+  │     └── returns top 3 sections by score (score > 0 only)
+  │
+  ├── build_prompt(query, ranked_sections)
+  │     └── "[Source: refund_policy.md#refund-timeline]
+  │          Section: Refund Policy > Refund Timeline
+  │          Approved refunds are processed within 5-7 business days..."
+  │
+  ├── Gemini (gemini-1.5-flash)
+  │     ├── SYSTEM_PROMPT  — "only use context, cite sources, no guessing"
+  │     └── HumanMessage   — CONTEXT + QUESTION
+  │
+  └── returns
+        {
+          "answer": "Refunds take 5-7 business days [refund_policy.md#refund-timeline]",
+          "sources": [{ "source": "refund_policy.md#refund-timeline", score: 2.4, ... }]
+        }

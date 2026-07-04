@@ -1,0 +1,15 @@
+# Compose describes HOW to run the container so you can start everything with one command:
+#   docker compose up --build
+services:
+  app:
+    build: .                     # build the image from the Dockerfile in this folder
+    ports:
+      - "8000:8000"              # map http://localhost:8000 -> container port 8000
+    env_file:
+      - .env                     # pass GOOGLE_API_KEY etc. into the container
+    volumes:
+      # Mount host folders into the container so data survives rebuilds:
+      - ./docs:/app/docs         # edit docs on your machine, re-index, no rebuild needed
+      - ./raw:/app/raw           # drop files here for POST /import
+      - ./.kb:/app/.kb           # generated indexes persist on the host
+    restart: unless-stopped

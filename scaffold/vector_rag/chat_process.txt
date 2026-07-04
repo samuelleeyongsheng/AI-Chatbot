@@ -1,0 +1,18 @@
+HTTP POST /chat  body {"query": "..."}
+  └─▶ routes.py:26  chat(req: ChatRequest)             ← FastAPI parses body into ChatRequest (schemas.py:9)
+        └─▶ retrieval.py:51  query(req.query)
+              ├─ 52  if indexer.vectorstore is None → return "not indexed yet"   ← the guard you've seen
+              ├─ 58  indexer.search(question, k=3)      ← indexer.py:182
+              │        └─ 185  vectorstore.similarity_search_with_score(...)
+              │              ├─ ☁️  CALLS GOOGLE EMBEDDING API (embeds the QUESTION)
+              │              └─ FAISS vector compare → top-3 (Document, distance) tuples
+              ├─ 59  if no hits → return "I cannot confirm from the knowledge base."
+              ├─ 65  get_llm().invoke([SystemMessage, HumanMessage])
+              │        ├─ get_llm() → retrieval.py:27  ChatGoogleGenerativeAI
+              │        ├─ build_prompt() → retrieval.py:39  wraps chunks as
+              │        │     "CONTEXT:\n[Source: refund_policy.md#...]\n<text>\n\nQUESTION:\n<q>"
+              │        └─ ☁️  CALLS GEMINI CHAT API → response.content = the answer
+              └─ 70  build sources[] from the same chunks' metadata (source, heading, score, snippet)
+        ◀── {"answer": ..., "sources": [...]}
+  └─▶ routes.py  ← validated by schemas.py:20 ChatResponse
+◀── JSON: {"answer": "...", "sources": [...]}

@@ -1,0 +1,2 @@
+# Drop raw files here (.pdf, .docx, .pptx, .xlsx, .html, .txt), then POST /import
+# to convert them into docs/*.md and rebuild the index.
