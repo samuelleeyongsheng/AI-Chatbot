@@ -161,9 +161,9 @@ context does not answer the question, the bot still replies "I cannot confirm fr
 
 ---
 
-## 🐳 Docker — what it is and why we use it here
+## 🐳 Docker 
 
-You said you're learning Docker, so here's the short version, grounded in this project.
+So here's the short version, grounded in this project.
 
 ### The problem Docker solves
 Running this app needs a specific setup: Python 3.11, FastAPI, FAISS, markitdown, etc. On a
